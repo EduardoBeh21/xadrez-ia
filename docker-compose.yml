@@ -1,0 +1,43 @@
+services:
+  web:
+    build: ./web
+    ports:
+      - '8080:8080'
+    volumes:
+      - ./web/nginx/proxy.conf:/etc/nginx/extra/proxy.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  api:
+    build: ./api
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      REDIS_URL: redis://redis:6379
+      TRUSTED_PROXIES: uniquelocal
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    # Tempo para a IA terminar o lance em andamento depois do SIGTERM.
+    stop_grace_period: 20s
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis:
+    image: redis:8.8-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+    restart: unless-stopped
+
+volumes:
+  redis-data:
