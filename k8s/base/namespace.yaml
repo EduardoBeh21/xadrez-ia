@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: xadrez
+  labels:
+    # O próprio cluster recusa pods que não sigam o perfil de segurança mais restrito.
+    pod-security.kubernetes.io/enforce: restricted

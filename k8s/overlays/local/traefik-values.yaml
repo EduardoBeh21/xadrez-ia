@@ -1,0 +1,12 @@
+# Valores do chart do Traefik para o cluster local.
+service:
+  spec:
+    type: NodePort
+    # Mantém o IP de quem chama, usado no limite de pedidos.
+    externalTrafficPolicy: Local
+ports:
+  web:
+    nodePort: 30080
+  websecure:
+    expose:
+      default: false

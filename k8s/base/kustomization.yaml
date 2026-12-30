@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: xadrez
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: xadrez-ia
+resources:
+  - namespace.yaml
+  - api.yaml
+  - web.yaml
+  - redis.yaml
+  - ingress.yaml
+  - network-policies.yaml
+# O gerador põe um hash no nome do ConfigMap: mudar um valor aqui reinicia a API sozinho.
+configMapGenerator:
+  - name: api-config
+    literals:
+      - REDIS_URL=redis://redis:6379
+      - TRUSTED_PROXIES=uniquelocal
+      - RATE_LIMIT=120
+      - AI_PROVIDER=xai
+      - AI_BASE_URL=https://api.grok.com/v1
+      - AI_MODEL=grok-4.3
+      - AI_REASONING_EFFORT=none

@@ -1,0 +1,32 @@
+# O Traefik encaminha WebSocket sem anotação extra: ele reconhece o cabeçalho Upgrade.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: xadrez
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: xadrez.example.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  name: http
+          - path: /ws
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  name: http
