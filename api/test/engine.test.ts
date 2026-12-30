@@ -43,13 +43,19 @@ describe('tabuleiro da busca', () => {
 
 describe('busca', () => {
   it('acha mate em um', () => {
-    const [best] = analyse('6k1/5ppp/8/8/8/8/8/R6K w - - 0 1', { maxDepth: 2, timeLimitMs: NO_RUSH });
+    const [best] = analyse('6k1/5ppp/8/8/8/8/8/R6K w - - 0 1', {
+      maxDepth: 2,
+      timeLimitMs: NO_RUSH,
+    });
     expect(best).toMatchObject({ from: 'a1', to: 'a8' });
   });
 
   it('acha mate em dois', () => {
     // Duas torres contra o rei: Rb7 prende o rei e Ra8 dá mate.
-    const [best] = analyse('7k/8/8/8/8/8/1R6/R5K1 w - - 0 1', { maxDepth: 4, timeLimitMs: NO_RUSH });
+    const [best] = analyse('7k/8/8/8/8/8/1R6/R5K1 w - - 0 1', {
+      maxDepth: 4,
+      timeLimitMs: NO_RUSH,
+    });
     expect(best?.score).toBeGreaterThan(99_000);
   });
 
@@ -62,6 +68,22 @@ describe('busca', () => {
     expect(moves[0]?.to).not.toBe('d6');
     expect(capture?.score).toBeLessThan(0);
   });
+
+  it.each(Object.entries(POSITIONS))(
+    'com `only`, acerta os três lances que importam (%s)',
+    (_, fen) => {
+      const limits = { maxDepth: 2, timeLimitMs: NO_RUSH };
+      const full = analyse(fen, limits);
+      const asked = full.at(-1)!;
+      const fast = analyse(fen, { ...limits, only: asked });
+      expect(fast.slice(0, 2).map(({ score }) => score)).toEqual(
+        full.slice(0, 2).map(({ score }) => score),
+      );
+      const find = (moves: typeof full) =>
+        moves.find((move) => describeMove(move) === describeMove(asked))?.score;
+      expect(find(fast)).toBe(asked.score);
+    },
+  );
 
   it('respeita o tempo máximo e ainda devolve todos os lances', () => {
     const started = performance.now();

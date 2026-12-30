@@ -4,6 +4,11 @@ import { SearchBoard, squareName, type BoardMove } from './search-board.ts';
 export interface SearchLimits {
   maxDepth: number;
   timeLimitMs: number;
+  /**
+   * Calcula a nota exata só deste lance e dos dois melhores, o que é bem mais rápido.
+   * Os outros recebem um teto: a nota verdadeira deles é igual ou menor.
+   */
+  only?: { from: string; to: string };
 }
 
 export interface ScoredMove {
@@ -36,8 +41,15 @@ export function analyse(fen: string, limits: SearchLimits): ScoredMove[] {
     const search = new Search(fen, depth === 1 ? Infinity : deadline);
     try {
       // Começar pelos melhores lances da rodada anterior aumenta os cortes.
+      let [first, second] = [-Infinity, -Infinity];
       ranked = ranked
-        .map(({ move }) => ({ move, score: search.scoreRootMove(move, depth) }))
+        .map(({ move }) => {
+          const exact = !limits.only || isSameMove(move, limits.only);
+          const score = search.scoreRootMove(move, depth, exact ? -Infinity : second);
+          if (score > first) [first, second] = [score, first];
+          else if (score > second) second = score;
+          return { move, score };
+        })
         .sort((a, b) => b.score - a.score);
     } catch (error) {
       if (error instanceof TimeIsUp) break;
@@ -53,6 +65,10 @@ export function analyse(fen: string, limits: SearchLimits): ScoredMove[] {
   }));
 }
 
+function isSameMove(move: BoardMove, { from, to }: { from: string; to: string }): boolean {
+  return squareName(move.from) === from && squareName(move.to) === to;
+}
+
 class Search {
   private readonly board: SearchBoard;
   private readonly deadline: number;
@@ -63,10 +79,10 @@ class Search {
     this.deadline = deadline;
   }
 
-  /** Na raiz a janela é aberta: precisamos da nota exata de cada lance, não só do melhor. */
-  scoreRootMove(move: BoardMove, depth: number): number {
+  /** A nota é exata quando passa de `floor`. Com `floor` infinito, é sempre exata. */
+  scoreRootMove(move: BoardMove, depth: number, floor: number): number {
     this.board.make(move);
-    const score = -this.negamax(depth - 1, 1, -Infinity, Infinity);
+    const score = -this.negamax(depth - 1, 1, -Infinity, -floor);
     this.board.undo();
     return score;
   }

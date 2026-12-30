@@ -80,13 +80,20 @@ export function pieceImage({ type, color }: Piece): string {
 }
 
 /** Frase com a situação da partida. */
-export function describeStatus(game: Game): string {
-  const playerWon = game.winner === game.playerColor;
+export function describeStatus(game: Game, color: Color): string {
+  const playerWon = game.winner === color;
   switch (game.status) {
     case 'checkmate':
       return playerWon ? 'Xeque-mate. Você venceu!' : 'Xeque-mate. Você perdeu.';
     case 'resigned':
-      return 'Você desistiu da partida.';
+      return playerWon ? 'O adversário desistiu. Você venceu!' : 'Você desistiu da partida.';
+    case 'timeout':
+      if (!game.winner) return 'Empate: o tempo acabou, mas só sobrou o rei do outro lado.';
+      return playerWon ? 'O tempo do adversário acabou. Você venceu!' : 'Seu tempo acabou.';
+    case 'waiting':
+      return 'Esperando o adversário…';
+    case 'cancelled':
+      return 'Partida cancelada.';
     case 'stalemate':
       return 'Empate: rei afogado, sem lances possíveis.';
     case 'threefold':
@@ -96,7 +103,13 @@ export function describeStatus(game: Game): string {
     case 'fifty-moves':
       return 'Empate: cinquenta lances sem captura nem peão.';
     case 'playing':
-      if (game.turn !== game.playerColor) return 'O adversário está pensando…';
+      if (game.turn !== color) return 'O adversário está pensando…';
       return game.inCheck ? 'Xeque! Sua vez.' : 'Sua vez.';
   }
+}
+
+/** Minutos e segundos. Arredonda para cima, para só mostrar 0:00 quando o tempo acaba. */
+export function formatClock(ms: number): string {
+  const seconds = Math.ceil(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }

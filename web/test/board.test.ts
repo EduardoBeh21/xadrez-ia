@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Game } from '../src/api';
 import {
   describeStatus,
+  formatClock,
   isDarkSquare,
   nextSquare,
   pieceName,
@@ -46,13 +47,28 @@ describe('tabuleiro', () => {
 });
 
 describe('situação da partida', () => {
-  const game = { status: 'playing', playerColor: 'b', turn: 'b', inCheck: false } as Game;
+  const game = { status: 'playing', turn: 'b', inCheck: false } as Game;
 
   it('descreve do ponto de vista de quem joga', () => {
-    expect(describeStatus(game)).toBe('Sua vez.');
-    expect(describeStatus({ ...game, inCheck: true })).toBe('Xeque! Sua vez.');
-    expect(describeStatus({ ...game, turn: 'w' })).toContain('pensando');
-    expect(describeStatus({ ...game, status: 'checkmate', winner: 'b' })).toContain('venceu');
-    expect(describeStatus({ ...game, status: 'checkmate', winner: 'w' })).toContain('perdeu');
+    expect(describeStatus(game, 'b')).toBe('Sua vez.');
+    expect(describeStatus({ ...game, inCheck: true }, 'b')).toBe('Xeque! Sua vez.');
+    expect(describeStatus({ ...game, turn: 'w' }, 'b')).toContain('pensando');
+    expect(describeStatus({ ...game, status: 'checkmate', winner: 'b' }, 'b')).toContain('venceu');
+    expect(describeStatus({ ...game, status: 'checkmate', winner: 'w' }, 'b')).toContain('perdeu');
+  });
+
+  it('diz quem desistiu e de quem era o tempo', () => {
+    const resigned: Game = { ...game, status: 'resigned', winner: 'w' };
+    expect(describeStatus(resigned, 'b')).toBe('Você desistiu da partida.');
+    expect(describeStatus(resigned, 'w')).toContain('O adversário desistiu');
+    const timeout: Game = { ...game, status: 'timeout', winner: null };
+    expect(describeStatus(timeout, 'w')).toContain('Empate');
+  });
+
+  it('mostra o relógio e só chega a zero no fim', () => {
+    expect(formatClock(600_000)).toBe('10:00');
+    expect(formatClock(61_200)).toBe('1:02');
+    expect(formatClock(1)).toBe('0:01');
+    expect(formatClock(0)).toBe('0:00');
   });
 });

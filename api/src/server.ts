@@ -15,6 +15,7 @@ const app = await buildApp({
   config,
   store: redisStore ?? new MemoryStore(),
   engine: new WorkerEngine(),
+  reviewEngine: new WorkerEngine(),
   llm: config.ai && new LlmPlayer(config.ai),
   rateLimitRedis: redisStore?.client,
   logger: { level: config.logLevel },

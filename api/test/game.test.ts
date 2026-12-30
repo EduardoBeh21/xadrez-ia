@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyMove, createGame, resign, toView, type Game } from '../src/game/game.ts';
+import { applyMove, createGame, resign, type Game } from '../src/game/game.ts';
+import { toView } from '../src/game/view.ts';
 
 function playAll(moves: string[], game: Game = createGame('w', 'iniciante')): Game {
   return moves.reduce(
@@ -55,9 +56,9 @@ describe('regras da partida', () => {
   });
 
   it('não aceita lance nem desistência depois do fim', () => {
-    const game = resign(createGame('w', 'iniciante'));
+    const game = resign(createGame('w', 'iniciante'), 'w');
     expect(game).toMatchObject({ status: 'resigned', winner: 'b' });
     expect(() => playAll(['e2e4'], game)).toThrow('já terminou');
-    expect(() => resign(game)).toThrow('já terminou');
+    expect(() => resign(game, 'w')).toThrow('já terminou');
   });
 });

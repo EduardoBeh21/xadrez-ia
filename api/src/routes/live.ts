@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { GameService } from '../game/game-service.ts';
-import { GameError, toView, type Game } from '../game/game.ts';
+import { GameError, type Game } from '../game/game.ts';
+import { toView } from '../game/view.ts';
 import { gameParams } from './games.ts';
 
 const HEARTBEAT_MS = 20_000;
@@ -25,6 +26,7 @@ export async function liveRoutes(app: FastifyInstance, { service }: { service: G
           send(game);
           // Retoma a vez da IA se a réplica que estava pensando caiu.
           service.startAiTurn(game);
+          await service.keepWaiting(game);
         } catch (error) {
           if (error instanceof GameError) socket.close(CLOSE_NOT_FOUND);
           else socket.close(CLOSE_ERROR);

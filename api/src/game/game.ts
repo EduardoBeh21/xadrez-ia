@@ -3,13 +3,16 @@ import { Chess, type Color } from 'chess.js';
 import type { LevelId } from '../levels.ts';
 
 export type GameStatus =
+  | 'waiting'
   | 'playing'
   | 'checkmate'
   | 'stalemate'
   | 'threefold'
   | 'insufficient'
   | 'fifty-moves'
-  | 'resigned';
+  | 'resigned'
+  | 'timeout'
+  | 'cancelled';
 
 export type MoveAuthor = 'player' | 'llm' | 'engine';
 
@@ -28,18 +31,39 @@ export interface PlayedMove {
 }
 
 /** O que é guardado. O tabuleiro não entra: ele é refeito a partir dos lances. */
-export interface Game {
+interface BaseGame {
   id: string;
   version: number;
-  level: LevelId;
-  playerColor: Color;
   status: GameStatus;
   winner: Color | null;
   moves: PlayedMove[];
 }
 
-/** O que a tela recebe: a partida guardada mais o que se calcula dela. */
-export interface GameView extends Game {
+/** Uma pessoa contra a IA. */
+export interface AiGame extends BaseGame {
+  mode: 'ai';
+  level: LevelId;
+  playerColor: Color;
+}
+
+/** Duas pessoas, cada uma no seu navegador. */
+export interface OnlineGame extends BaseGame {
+  mode: 'online';
+  minutes: number;
+  /** Partida rápida: quem espera está na fila, e não com um convite. */
+  quick: boolean;
+  /** Hash da chave de cada jogador. Vazio enquanto ninguém ocupou o lugar. */
+  seats: Record<Color, string | null>;
+  /** Tempo que restava a cada um, em ms, quando a vez atual começou. */
+  clock: Record<Color, number>;
+  /** Quando a vez atual começou. Nulo com o relógio parado. */
+  turnStartedAt: number | null;
+}
+
+export type Game = AiGame | OnlineGame;
+
+/** O que se calcula da partida para a tela. */
+export interface BoardView {
   fen: string;
   turn: Color;
   inCheck: boolean;
@@ -56,10 +80,11 @@ export class GameError extends Error {
   }
 }
 
-export function createGame(playerColor: Color, level: LevelId): Game {
+export function createGame(playerColor: Color, level: LevelId): AiGame {
   return {
     id: randomUUID(),
     version: 1,
+    mode: 'ai',
     level,
     playerColor,
     status: 'playing',
@@ -78,18 +103,21 @@ export function replay(game: Game): Chess {
   return chess;
 }
 
-export function isAiTurn(game: Game): boolean {
-  const turn: Color = game.moves.length % 2 === 0 ? 'w' : 'b';
-  return game.status === 'playing' && turn !== game.playerColor;
+export function turnOf(game: Game): Color {
+  return game.moves.length % 2 === 0 ? 'w' : 'b';
+}
+
+export function isAiTurn(game: Game): game is AiGame {
+  return game.mode === 'ai' && game.status === 'playing' && turnOf(game) !== game.playerColor;
 }
 
 /** Aplica um lance e devolve uma nova partida. Lance ilegal vira GameError. */
-export function applyMove(
-  game: Game,
+export function applyMove<T extends Game>(
+  game: T,
   input: MoveInput,
   author: MoveAuthor,
   comment?: string,
-): Game {
+): T {
   if (game.status !== 'playing') throw new GameError(409, 'Esta partida já terminou.');
 
   const chess = replay(game);
@@ -113,25 +141,24 @@ export function applyMove(
   };
 }
 
-export function resign(game: Game): Game {
+export function resign<T extends Game>(game: T, color: Color): T {
   if (game.status !== 'playing') throw new GameError(409, 'Esta partida já terminou.');
   return {
     ...game,
     version: game.version + 1,
     status: 'resigned',
-    winner: opposite(game.playerColor),
+    winner: opposite(color),
   };
 }
 
-export function toView(game: Game): GameView {
+export function readBoard(game: Game): BoardView {
   const chess = replay(game);
-  const playerCanMove = game.status === 'playing' && chess.turn() === game.playerColor;
+  const waitsForPerson = game.status === 'playing' && !isAiTurn(game);
   return {
-    ...game,
     fen: chess.fen(),
     turn: chess.turn(),
     inCheck: chess.inCheck(),
-    legalMoves: playerCanMove
+    legalMoves: waitsForPerson
       ? chess.moves({ verbose: true }).map(({ from, to, promotion }) => ({ from, to, promotion }))
       : [],
   };
@@ -146,6 +173,6 @@ function readStatus(chess: Chess): GameStatus {
   return 'playing';
 }
 
-function opposite(color: Color): Color {
+export function opposite(color: Color): Color {
   return color === 'w' ? 'b' : 'w';
 }

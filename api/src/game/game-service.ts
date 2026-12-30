@@ -1,3 +1,4 @@
+import type { Color } from 'chess.js';
 import type { FastifyBaseLogger } from 'fastify';
 import type { MoveChooser } from '../ai/llm-player.ts';
 import type { Engine } from '../engine/engine.ts';
@@ -11,9 +12,22 @@ import {
   isAiTurn,
   replay,
   resign,
+  type AiGame,
   type Game,
   type MoveInput,
+  type OnlineGame,
 } from './game.ts';
+import {
+  colorOf,
+  createOnlineGame,
+  expire,
+  joinGame,
+  leaveOnline,
+  playOnline,
+  type Seat,
+} from './online.ts';
+
+const PAIRING_ATTEMPTS = 5;
 
 export interface GameServiceDeps {
   store: GameStore;
@@ -32,7 +46,7 @@ export class GameService {
     this.deps = deps;
   }
 
-  async create(playerColor: 'w' | 'b', level: LevelId): Promise<Game> {
+  async create(playerColor: Color, level: LevelId): Promise<Game> {
     const game = createGame(playerColor, level);
     await this.deps.store.create(game);
     this.startAiTurn(game);
@@ -45,8 +59,60 @@ export class GameService {
     return game;
   }
 
-  async move(id: string, input: MoveInput): Promise<Game> {
+  /** Cria a partida e devolve o lugar de quem convidou. O outro entra pelo link. */
+  async invite(color: Color, minutes: number): Promise<Seat> {
+    const seat = createOnlineGame(color, minutes, false);
+    await this.deps.store.create(seat.game);
+    return seat;
+  }
+
+  /** Entra na partida de quem já espera ou passa a esperar. */
+  async quickMatch(minutes: number): Promise<Seat> {
+    const seat = createOnlineGame(randomColor(), minutes, true);
+    await this.deps.store.create(seat.game);
+    for (let attempt = 0; attempt < PAIRING_ATTEMPTS; attempt++) {
+      const waitingId = await this.deps.store.pairOrWait(queueOf(seat.game), seat.game.id);
+      if (!waitingId) return seat;
+      try {
+        return await this.join(waitingId);
+      } catch (error) {
+        // Quem esperava cancelou nesse instante: tenta o próximo da fila.
+        if (!(error instanceof GameError)) throw error;
+      }
+    }
+    throw new GameError(503, 'Não foi possível achar um adversário agora. Tente de novo.');
+  }
+
+  async join(id: string): Promise<Seat> {
+    const seat = joinGame(await this.getOnline(id), Date.now());
+    if (!(await this.deps.store.update(seat.game))) {
+      throw new GameError(409, 'Esta partida já tem dois jogadores.');
+    }
+    return seat;
+  }
+
+  /** Quem percebe que o tempo acabou é a tela; quem confere é o servidor. */
+  async claimTimeout(id: string): Promise<Game> {
+    const game = await this.getOnline(id);
+    const expired = expire(game, Date.now());
+    if (!expired) return game;
+    await this.save(expired);
+    return expired;
+  }
+
+  /** Chamado enquanto a tela de quem espera continua conectada. */
+  async keepWaiting(game: Game): Promise<void> {
+    if (game.mode !== 'online' || !game.quick || game.status !== 'waiting') return;
+    await this.deps.store.keepWaiting(queueOf(game), game.id);
+  }
+
+  async move(id: string, input: MoveInput, token?: string): Promise<Game> {
     const game = await this.get(id);
+    if (game.mode === 'online') {
+      const played = playOnline(game, colorOf(game, token), input, Date.now());
+      await this.save(played);
+      return played;
+    }
     if (isAiTurn(game)) throw new GameError(409, 'Espere o adversário jogar.');
     const next = applyMove(game, input, 'player');
     await this.save(next);
@@ -54,8 +120,12 @@ export class GameService {
     return next;
   }
 
-  async resign(id: string): Promise<Game> {
-    const next = resign(await this.get(id));
+  async resign(id: string, token?: string): Promise<Game> {
+    const game = await this.get(id);
+    const next =
+      game.mode === 'online'
+        ? leaveOnline(game, colorOf(game, token), Date.now())
+        : resign(game, game.playerColor);
     await this.save(next);
     return next;
   }
@@ -83,12 +153,18 @@ export class GameService {
     await Promise.all(this.thinking);
   }
 
+  private async getOnline(id: string): Promise<OnlineGame> {
+    const game = await this.get(id);
+    if (game.mode !== 'online') throw new GameError(409, 'Esta partida é contra a IA.');
+    return game;
+  }
+
   private async save(game: Game): Promise<void> {
     const saved = await this.deps.store.update(game);
     if (!saved) throw new GameError(409, 'A partida mudou enquanto você jogava. Tente de novo.');
   }
 
-  private async playAiTurn(game: Game): Promise<void> {
+  private async playAiTurn(game: AiGame): Promise<void> {
     const { store, engine, log } = this.deps;
     if (!(await store.claimAiTurn(game))) return;
 
@@ -108,7 +184,7 @@ export class GameService {
     if (!(await store.update(next))) log.info({ gameId: game.id }, 'lance da IA descartado');
   }
 
-  private async askLlm(game: Game, fen: string, candidates: { san: string; score: number }[]) {
+  private async askLlm(game: AiGame, fen: string, candidates: { san: string; score: number }[]) {
     const { llm, log } = this.deps;
     // Com um lance só não há o que escolher, mas a IA ainda faz o comentário.
     if (!llm || candidates.length === 0) return undefined;
@@ -125,4 +201,13 @@ export class GameService {
       return undefined;
     }
   }
+}
+
+/** Cada tempo de jogo tem a sua fila. */
+function queueOf(game: OnlineGame): string {
+  return String(game.minutes);
+}
+
+function randomColor(): Color {
+  return Math.random() < 0.5 ? 'w' : 'b';
 }

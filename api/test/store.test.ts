@@ -48,6 +48,29 @@ function testStore(createStore: () => GameStore) {
     expect(claims.sort()).toEqual([false, true]);
   });
 
+  it('forma pares na fila e não chama ninguém duas vezes', async () => {
+    const store = open();
+    const queue = `teste-${crypto.randomUUID()}`;
+    expect(await store.pairOrWait(queue, 'a')).toBeUndefined();
+    expect(await store.pairOrWait(queue, 'b')).toBe('a');
+    expect(await store.pairOrWait(queue, 'c')).toBeUndefined();
+    const results = await Promise.all([
+      store.pairOrWait(queue, 'd'),
+      store.pairOrWait(queue, 'e'),
+      store.pairOrWait(queue, 'f'),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(2);
+  });
+
+  it('guarda as posições analisadas', async () => {
+    const store = open();
+    const id = crypto.randomUUID();
+    const score = { best: { from: 'e2', to: 'e4', score: 30 }, second: 20, played: 30 };
+    await store.saveScore(id, 3, score);
+    expect(await store.readScores(id)).toEqual(new Map([[3, score]]));
+    expect(await store.readScores('nao-existe')).toEqual(new Map());
+  });
+
   it('avisa quem acompanha, até a assinatura ser cancelada', async () => {
     const store = open();
     await store.ping();

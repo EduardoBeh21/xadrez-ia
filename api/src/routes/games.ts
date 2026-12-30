@@ -1,8 +1,10 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AiConfig } from '../config.ts';
 import type { GameService } from '../game/game-service.ts';
-import { toView, type MoveInput } from '../game/game.ts';
+import type { MoveInput } from '../game/game.ts';
+import { toView } from '../game/view.ts';
 import { LEVELS, type LevelId } from '../levels.ts';
+import { MINUTES } from './online.ts';
 
 interface GameParams {
   id: string;
@@ -42,6 +44,7 @@ export async function gameRoutes(
   app.get('/api/config', async () => ({
     ai: ai ? { name: ai.label, model: ai.model } : null,
     levels: LEVELS.map(({ id, name, description }) => ({ id, name, description })),
+    minutes: MINUTES,
   }));
 
   app.post<{ Body: { color: 'w' | 'b'; level: LevelId } }>(
@@ -65,12 +68,18 @@ export async function gameRoutes(
   app.post<{ Params: GameParams; Body: MoveInput }>(
     '/api/games/:id/moves',
     { schema: { params: gameParams, body: moveBody } },
-    async (request) => toView(await service.move(request.params.id, request.body)),
+    async (request) =>
+      toView(await service.move(request.params.id, request.body, readToken(request))),
   );
 
   app.post<{ Params: GameParams }>(
     '/api/games/:id/resign',
     { schema: { params: gameParams } },
-    async (request) => toView(await service.resign(request.params.id)),
+    async (request) => toView(await service.resign(request.params.id, readToken(request))),
   );
+}
+
+/** Só as partidas online têm chave. Ela vai no cabeçalho para não parar em logs de endereço. */
+function readToken(request: FastifyRequest): string | undefined {
+  return request.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
 }

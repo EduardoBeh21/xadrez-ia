@@ -1,12 +1,17 @@
-# Xadrez contra o Grok
+# Xadrez online
 
-Xadrez no navegador contra uma IA, com quatro níveis de dificuldade. Um motor de xadrez escrito
-no projeto calcula os lances bons; o **Grok, da xAI**, escolhe entre eles e comenta a escolha em
-uma frase. Sem chave de IA o jogo funciona do mesmo jeito, só com o motor.
+Xadrez no navegador, de três jeitos:
+
+- **Com um amigo:** você manda um link de convite e os dois jogam com relógio.
+- **Adversário online:** o servidor junta duas pessoas que escolheram o mesmo tempo.
+- **Contra a IA:** quatro níveis. Um motor de xadrez escrito no projeto calcula os lances bons; o
+  **Grok, da xAI**, escolhe entre eles e comenta a escolha em uma frase. Sem chave de IA, joga só o motor.
+
+No fim de qualquer partida, a **análise** dá uma nota a cada lance e explica o motivo.
 
 É um projeto de estudo sobre Docker, Kubernetes e o uso de um modelo de linguagem com limites claros.
 
-![Tela do jogo depois de um xeque-mate, com o Grok desligado](docs/tela.png)
+![Análise de uma partida online: sacrifício de dama classificado como brilhante](docs/tela.png)
 
 ## Arquitetura
 
@@ -24,7 +29,7 @@ flowchart LR
   A1 -.-> T
 ```
 
-O que acontece em cada lance:
+O que acontece em cada lance contra a IA:
 
 1. A tela manda o lance por HTTP. O servidor confere se é legal com o chess.js, grava e responde.
 2. A réplica que recebeu o lance reserva a vez da IA no Redis e chama o motor.
@@ -33,9 +38,12 @@ O que acontece em cada lance:
 4. O Grok recebe a posição e os candidatos, escolhe um e escreve o comentário.
 5. O lance é gravado, e o Redis avisa todas as réplicas. A que tem o WebSocket aberto atualiza a tela.
 
+Entre duas pessoas é mais simples: a réplica confere a chave de quem joga, a vez, o relógio e o lance,
+grava, e o Redis avisa a réplica do adversário. Os dois jogadores podem estar em pods diferentes.
+
 | Pasta | Conteúdo |
 | --- | --- |
-| `api/src/game` | regras da partida, candidatos por nível e a ordem dos passos acima |
+| `api/src/game` | regras, partidas online e relógio, candidatos da IA e análise |
 | `api/src/engine` | motor: busca, avaliação e worker thread |
 | `api/src/ai` | cliente do Grok e conferência da resposta |
 | `api/src/store` | armazenamento, em memória ou no Redis |
@@ -80,6 +88,25 @@ kubectl -n xadrez get pods --watch       # quando estiver tudo pronto: http://lo
 
 O kind não traz o metrics-server. Sem ele, o autoscaler mantém o mínimo de duas réplicas, mas não
 aumenta com o uso de CPU. Para apagar tudo: `kind delete cluster --name xadrez`.
+
+## Como a análise dá as notas
+
+O motor avalia cada posição e a nota vira chance de vitória, com a
+[fórmula publicada pelo Lichess](https://lichess.org/page/accuracy). O que conta é quanta chance o lance
+jogou fora: perder um peão em posição igual pesa, com uma dama a mais quase não muda nada.
+
+| Nota | Quando aparece |
+| --- | --- |
+| Brilhante | é o melhor lance, entrega uma peça e a partida ainda não estava ganha de outro jeito |
+| Melhor lance | nenhum outro recebeu nota maior |
+| Bom | perde menos de 5 pontos de chance de vitória |
+| Ruim | perde de 5 a 10 |
+| Erro | perde de 10 a 20 |
+| Erro grave | perde 20 ou mais |
+| Chance perdida | o adversário tinha acabado de errar e o lance não aproveitou, sem entregar nada |
+
+A explicação sai de fatos da posição, não de um modelo de linguagem: qual lance era melhor, o que ele
+tomava, como a avaliação mudou e qual é a resposta do adversário.
 
 ## Como ligar o Grok
 
@@ -128,6 +155,20 @@ prender a pessoa a um pod.
 **Versão em cada gravação.** Um script no Redis só grava se a versão não mudou. Dois lances ao mesmo
 tempo, ou uma desistência enquanto a IA pensa, não se atropelam.
 
+**Relógio sem temporizador.** A partida guarda a hora em que a vez começou, e qualquer réplica faz a
+conta. Quando um relógio zera, a tela pede a conferência ao servidor, que decide. Assim um pod que cai
+não leva nenhum relógio junto.
+
+**Fila no Redis.** Procurar adversário e entrar na fila é um script só, então duas réplicas nunca chamam
+a mesma pessoa. Quem fecha a página deixa de renovar a espera e sai da fila em 45 segundos.
+
+**Uma chave por jogador.** O link do convite só serve para entrar. Depois disso, cada lance leva a chave
+de quem joga, e o servidor guarda apenas o hash dela.
+
+**Análise em blocos.** A tela pede oito lances por vez, com três pedidos em paralelo, e as réplicas dividem
+o trabalho. Cada posição pronta fica no Redis. A análise roda em outra thread, para não atrasar a IA, e só
+abre quando a partida termina, senão seria cola.
+
 **Vida e prontidão são perguntas diferentes.** Sem Redis o pod sai do balanceamento, mas não reinicia,
 porque reiniciar a API não conserta o Redis.
 
@@ -149,10 +190,12 @@ cd api && npm run lint && npm run typecheck && npm test
 cd web && npm run lint && npm test && npm run build
 ```
 
-- **API:** regras, motor, armazenamento, partida completa por HTTP, WebSocket entre duas réplicas, limite
-  por IP e cada tipo de falha da IA, com um provedor falso.
+- **API:** regras, motor, armazenamento, partida completa por HTTP, duas pessoas em réplicas diferentes,
+  relógio, fila de adversários, notas da análise em partidas conhecidas, WebSocket, limite por IP e cada
+  tipo de falha da IA, com um provedor falso.
 - **CI:** tudo isso com um Redis de verdade, validação dos manifestos, o Compose e um cluster kind. No
-  cluster, `scripts/smoke.mjs` joga um lance pelo Ingress, o CI troca todos os pods da API e a mesma
+  cluster, `scripts/smoke.mjs` joga contra a IA e entre duas pessoas pelo Ingress e
+  analisa a partida; depois o CI troca todos os pods da API e a mesma
   partida continua.
 
 Os testes não chamam o Grok de verdade, porque isso exigiria uma chave paga no CI.
@@ -162,7 +205,10 @@ Os testes não chamam o Grok de verdade, porque isso exigiria uma chave paga no 
 - O motor é simples: não tem livro de aberturas nem tabelas de finais, e não enxerga repetição de lances.
   Os nomes dos níveis não correspondem a um rating.
 - O comentário do Grok pode errar. Ele não muda a partida.
-- Não há login: quem tem o código da partida pode jogá-la. As partidas somem depois de sete dias paradas.
+- A análise calcula três lances à frente. Ela pega peças entregues e mates curtos, mas não planos longos, e
+  pode discordar de motores fortes como o Stockfish.
+- Não há login nem rating. A chave da partida online fica no navegador: em outro aparelho, não dá para
+  continuar. Nas partidas contra a IA, quem tem o código pode jogar. As partidas somem depois de sete dias paradas.
 - O Redis tem uma instância só. Em produção, eu usaria um serviço gerenciado, com senha e TLS.
 - A busca usa métodos internos do chess.js, porque a API pública é lenta para isso. A versão está fixa e
   um teste compara os dois caminhos.

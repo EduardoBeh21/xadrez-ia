@@ -10,7 +10,11 @@
   --danger: #a8322a;
   color: var(--ink);
   background: var(--paper);
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
   line-height: 1.5;
 }
 
@@ -139,6 +143,55 @@ main {
   border: 5px solid rgb(20 52 43 / 50%);
 }
 
+.square.better {
+  box-shadow: inset 0 0 0 4px #2f6fdb;
+}
+
+/* Nota do lance, no canto da casa de chegada. */
+.badge {
+  position: absolute;
+  top: 3%;
+  right: 3%;
+  display: grid;
+  place-items: center;
+  width: 38%;
+  height: 38%;
+  border-radius: 50%;
+  color: #ffffff;
+  background: var(--grade);
+  font-size: clamp(0.625rem, 1.6vw, 0.9375rem);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.brilliant {
+  --grade: #0e7c86;
+}
+
+.best {
+  --grade: #2b7a3f;
+}
+
+.good {
+  --grade: #4f6b5c;
+}
+
+.bad {
+  --grade: #8a6100;
+}
+
+.mistake {
+  --grade: #b04f12;
+}
+
+.missed {
+  --grade: #7a3e9d;
+}
+
+.blunder {
+  --grade: #b3261e;
+}
+
 .square:focus-visible {
   outline: 4px solid #0b57d0;
   outline-offset: -4px;
@@ -234,6 +287,165 @@ main {
   color: var(--ink-soft);
 }
 
+.clocks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+}
+
+.clock {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.clock dt {
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.clock dd {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock.running {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.clock.low dd {
+  color: var(--danger);
+}
+
+.invite {
+  display: grid;
+  gap: 10px;
+}
+
+.invite input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--ink-soft);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.review {
+  display: grid;
+  gap: 14px;
+}
+
+/* Altura fixa: os botões não pulam de lugar de um lance para outro. */
+.review-move {
+  min-height: 11.5rem;
+}
+
+.review-move h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+}
+
+.detail {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.grade {
+  color: var(--grade);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.grade b {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6em;
+  height: 1.6em;
+  border-radius: 50%;
+  background: var(--grade);
+  color: #ffffff;
+  font-size: 0.8125rem;
+}
+
+.review-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.review-list {
+  position: relative;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.panel .review-list button {
+  display: grid;
+  grid-template-columns: 2.75rem 5rem 1fr;
+  align-items: center;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-weight: 400;
+  text-align: left;
+}
+
+.panel .review-list button:hover {
+  background: #e3eae6;
+}
+
+.panel .review-list button[aria-current] {
+  background: #dce7e1;
+  font-weight: 600;
+}
+
+.panel .review-list button:focus-visible {
+  outline-offset: -3px;
+}
+
+.review-list .number {
+  color: var(--ink-soft);
+}
+
+.summary {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary th,
+.summary td {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  font-size: 0.875rem;
+}
+
+.summary th:first-child {
+  text-align: left;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -281,6 +493,7 @@ main {
 .panel button:focus-visible,
 .promotion button:focus-visible,
 .moves:focus-visible,
+.invite input:focus-visible,
 .choice:has(:focus-visible) {
   outline: 3px solid #0b57d0;
   outline-offset: 2px;
@@ -302,15 +515,16 @@ legend {
   font-weight: 600;
 }
 
-.colors {
+.choices {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+  text-align: center;
 }
 
-.levels {
-  display: grid;
-  gap: 8px;
+.choices.detailed {
+  grid-template-columns: minmax(0, 1fr);
+  text-align: left;
 }
 
 .choice {
@@ -345,12 +559,12 @@ legend {
   display: block;
 }
 
-.choice small {
-  font-size: 0.875rem;
+.choices:not(.detailed) strong {
+  font-weight: 400;
 }
 
-.colors .choice {
-  text-align: center;
+.choice small {
+  font-size: 0.875rem;
 }
 
 .promotion {

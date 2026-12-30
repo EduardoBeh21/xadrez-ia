@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { AppDeps } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { WorkerEngine } from '../src/engine/engine.ts';
-import type { GameView } from '../src/game/game.ts';
+import type { GameView } from '../src/game/view.ts';
 import { MemoryStore } from '../src/store/memory-store.ts';
 import { buildTestApp, newGame, play, readGame, ScriptedEngine, waitFor } from './helpers.ts';
 

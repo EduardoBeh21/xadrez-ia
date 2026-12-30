@@ -1,7 +1,7 @@
-import type { AppConfig, Game } from '../api';
+import type { AiGame, AppConfig, PlayedMove } from '../api';
 
 interface OpponentProps {
-  game: Game;
+  game: AiGame;
   config: AppConfig;
 }
 
@@ -22,7 +22,7 @@ export function Opponent({ game, config }: OpponentProps) {
   );
 }
 
-function readComment(move: Game['moves'][number] | undefined, { ai }: AppConfig) {
+function readComment(move: PlayedMove | undefined, { ai }: AppConfig) {
   if (!move) return ai ? 'Boa partida! Vou comentar cada lance meu.' : 'Boa partida!';
   if (move.comment) return `${move.san}: ${move.comment}`;
   if (move.author === 'engine' && ai) {

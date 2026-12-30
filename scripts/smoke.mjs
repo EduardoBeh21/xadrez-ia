@@ -32,6 +32,20 @@ const { moves } = await reply;
 socket.close();
 
 console.log(`Partida ${game.id}: ${moves.map(({ san }) => san).join(' ')}`);
+// Duas pessoas online. Cada pedido pode cair em uma réplica diferente.
+const white = await call('/api/online/invite', { color: 'w', minutes: 5 });
+const black = await call(`/api/games/${white.game.id}/join`, {});
+const movesUrl = `/api/games/${white.game.id}/moves`;
+await call(movesUrl, { from: 'f2', to: 'f3' }, white.token);
+await call(movesUrl, { from: 'e7', to: 'e5' }, black.token);
+await call(movesUrl, { from: 'g2', to: 'g4' }, white.token);
+const mate = await call(movesUrl, { from: 'd8', to: 'h4' }, black.token);
+assert.deepEqual([mate.status, mate.winner], ['checkmate', 'b']);
+
+const review = await call(`/api/games/${white.game.id}/review`);
+assert.deepEqual(review.moves.slice(-2).map(({ grade }) => grade), ['blunder', 'best']);
+console.log(`Partida online analisada: ${review.moves.at(-2).reason}`);
+
 // No GitHub Actions, o próximo passo continua esta mesma partida.
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `game=${game.id}\n`);
 
@@ -45,10 +59,10 @@ async function waitFor(path) {
   throw new Error(`${path} não respondeu em 30 segundos`);
 }
 
-async function call(path, body) {
+async function call(path, body, token = '') {
   const response = await fetch(baseUrl + path, body && {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
   });
   const data = await response.json();

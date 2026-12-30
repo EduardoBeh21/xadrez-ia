@@ -2,126 +2,149 @@ import { useEffect, useState } from 'react';
 import { getConfig, type AppConfig } from './api';
 import { describeStatus } from './board';
 import { Board } from './components/Board';
+import { Clocks } from './components/Clocks';
+import { GameActions } from './components/GameActions';
+import { InviteScreen } from './components/InviteScreen';
 import { MoveList } from './components/MoveList';
 import { NewGameForm } from './components/NewGameForm';
 import { Opponent } from './components/Opponent';
+import { ReviewScreen } from './components/ReviewScreen';
+import { Waiting } from './components/Waiting';
+import { clearInvite, loadSession, readInvite } from './session';
 import { useGame } from './useGame';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const TITLE = 'Xadrez online';
 
 export function App() {
-  const { game, loading, online, error, start, move, resign } = useGame();
+  const current = useGame();
+  const { game, color, loading } = current;
   const { config, failed } = useConfig();
+  const [invite, setInvite] = useState(readPendingInvite);
   const [choosing, setChoosing] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
 
-  const showForm = choosing || (!game && !loading);
+  const showForm = !invite && (choosing || (!game && !loading));
+  const showGame = game !== null && !invite && !showForm;
+  const myTurn = showGame && game.status === 'playing' && game.turn === color;
+
+  // Avisa na aba do navegador, para quem está em outra página.
+  useEffect(() => {
+    document.title = myTurn && game?.mode === 'online' ? `Sua vez | ${TITLE}` : TITLE;
+  }, [myTurn, game?.mode]);
+
+  function dismissInvite() {
+    clearInvite();
+    setInvite(null);
+  }
 
   return (
     <div className="page">
       <header>
-        <h1>Xadrez contra o Grok</h1>
-        {config && !config.ai && (
-          <p className="notice">
-            O Grok está desligado neste servidor, porque não há chave da xAI. Você joga contra o
-            motor do projeto, sem comentários.
-          </p>
-        )}
+        <h1>{TITLE}</h1>
       </header>
 
-      <main>
-        <div className="board-area">
-          <Board
-            // Uma partida nova começa sem casa selecionada.
-            key={game?.id}
-            fen={game?.fen ?? START_FEN}
-            orientation={game?.playerColor ?? 'w'}
-            turn={game?.turn ?? 'w'}
-            inCheck={game?.inCheck ?? false}
-            legalMoves={showForm ? [] : (game?.legalMoves ?? [])}
-            lastMove={game?.moves.at(-1)}
-            onMove={move}
-          />
-        </div>
+      {showGame && reviewing ? (
+        <ReviewScreen game={game} color={color} onClose={() => setReviewing(false)} />
+      ) : (
+        <main>
+          <div className="board-area">
+            <Board
+              // Uma partida nova começa sem casa selecionada.
+              key={game?.id}
+              fen={showGame ? game.fen : START_FEN}
+              orientation={showGame ? color : 'w'}
+              turn={game?.turn ?? 'w'}
+              inCheck={showGame && game.inCheck}
+              legalMoves={myTurn ? game.legalMoves : []}
+              lastMove={showGame ? game.moves.at(-1) : undefined}
+              onMove={current.move}
+            />
+          </div>
 
-        <div className="panel">
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-          {!online && (
-            <p className="error" role="status">
-              Conexão perdida. Reconectando…
-            </p>
-          )}
-
-          {failed && <p role="alert">Não foi possível carregar o jogo. Recarregue a página.</p>}
-          {loading && <p>Abrindo a sua partida…</p>}
-
-          {config && showForm && (
-            <>
-              <NewGameForm
-                config={config}
-                onStart={async (color, level) => {
-                  if (await start(color, level)) setChoosing(false);
-                }}
-              />
-              {choosing && (
-                <button type="button" onClick={() => setChoosing(false)}>
-                  Voltar à partida
-                </button>
-              )}
-            </>
-          )}
-
-          {config && game && !showForm && (
-            <>
-              <Opponent game={game} config={config} />
-              <p className="status" role="status">
-                {describeStatus(game)}
+          <div className="panel">
+            {current.error && (
+              <p className="error" role="alert">
+                {current.error}
               </p>
-              <MoveList moves={game.moves} />
-              <div className="actions">
-                {game.status === 'playing' && !confirming && (
-                  <button type="button" onClick={() => setConfirming(true)}>
-                    Desistir
+            )}
+            {!current.connected && (
+              <p className="error" role="status">
+                Conexão perdida. Reconectando…
+              </p>
+            )}
+            {failed && <p role="alert">Não foi possível carregar o jogo. Recarregue a página.</p>}
+            {loading && !invite && <p>Abrindo a sua partida…</p>}
+
+            {invite && (
+              <InviteScreen
+                id={invite}
+                hasGame={game !== null}
+                onAccept={async () => {
+                  if (await current.join(invite)) dismissInvite();
+                }}
+                onDismiss={dismissInvite}
+              />
+            )}
+
+            {config && showForm && (
+              <>
+                <NewGameForm
+                  config={config}
+                  onStartAi={async (...choice) => {
+                    if (await current.startAi(...choice)) setChoosing(false);
+                  }}
+                  onInvite={async (...choice) => {
+                    if (await current.invite(...choice)) setChoosing(false);
+                  }}
+                  onMatch={async (minutes) => {
+                    if (await current.match(minutes)) setChoosing(false);
+                  }}
+                />
+                {choosing && (
+                  <button type="button" onClick={() => setChoosing(false)}>
+                    Voltar à partida
                   </button>
                 )}
-                {game.status === 'playing' && confirming && (
-                  <>
-                    <button
-                      type="button"
-                      className="danger"
-                      autoFocus
-                      onClick={() => {
-                        setConfirming(false);
-                        void resign();
-                      }}
-                    >
-                      Confirmar desistência
-                    </button>
-                    <button type="button" onClick={() => setConfirming(false)}>
-                      Continuar jogando
-                    </button>
-                  </>
+              </>
+            )}
+
+            {config && showGame && (
+              <>
+                {game.mode === 'ai' && <Opponent game={game} config={config} />}
+                {game.mode === 'online' && game.status !== 'cancelled' && (
+                  <Clocks game={game} color={color} onTimeUp={current.timeUp} />
                 )}
-                {!confirming && (
-                  <button
-                    type="button"
-                    className={game.status === 'playing' ? '' : 'primary'}
-                    onClick={() => setChoosing(true)}
-                  >
-                    Nova partida
-                  </button>
+                <p className="status" role="status">
+                  {describeStatus(game, color)}
+                </p>
+                {game.mode === 'online' && game.status === 'waiting' && <Waiting game={game} />}
+                {game.status !== 'waiting' && game.status !== 'cancelled' && (
+                  <MoveList moves={game.moves} />
                 )}
-              </div>
-            </>
-          )}
-        </div>
-      </main>
+                <GameActions
+                  // Desfaz a confirmação aberta se a partida acabar nesse meio-tempo.
+                  key={`${game.id}-${game.status}`}
+                  game={game}
+                  onLeave={current.leave}
+                  onNewGame={() => setChoosing(true)}
+                  onReview={() => setReviewing(true)}
+                />
+              </>
+            )}
+          </div>
+        </main>
+      )}
     </div>
   );
+}
+
+/** Quem criou o convite e abre o próprio link volta para a partida. */
+function readPendingInvite(): string | null {
+  const invite = readInvite();
+  if (!invite || invite !== loadSession()?.id) return invite;
+  clearInvite();
+  return null;
 }
 
 function useConfig() {

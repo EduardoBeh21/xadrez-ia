@@ -3,7 +3,7 @@ import { buildApp, type AppDeps } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import type { Engine } from '../src/engine/engine.ts';
 import type { ScoredMove } from '../src/engine/search.ts';
-import type { GameView } from '../src/game/game.ts';
+import type { GameView } from '../src/game/view.ts';
 import { MemoryStore } from '../src/store/memory-store.ts';
 
 /** Motor que joga uma lista pronta de lances. */
@@ -27,6 +27,7 @@ export function buildTestApp(deps: Partial<AppDeps> = {}): Promise<FastifyInstan
     config: loadConfig({}),
     store: new MemoryStore(),
     engine: new ScriptedEngine([]),
+    reviewEngine: new ScriptedEngine([]),
     ...deps,
   });
 }
