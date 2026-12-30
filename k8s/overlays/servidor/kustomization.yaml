@@ -1,0 +1,48 @@
+# Servidor k3s de um nó só, dividido com outros sistemas: o xadrez tem teto de recursos
+# e é o primeiro a ceder se faltar CPU ou memória.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: xadrez
+resources:
+  - ../../base
+  - limites.yaml
+  - certificado.yaml
+images:
+  - name: xadrez-api
+    newTag: servidor
+  - name: xadrez-web
+    newTag: servidor
+patches:
+  - path: recursos.yaml
+  - target:
+      kind: Ingress
+      name: xadrez
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: xadrez.eduardobenini.com
+      - op: add
+        path: /spec/tls
+        value:
+          - hosts: [xadrez.eduardobenini.com]
+            secretName: xadrez-tls
+      - op: add
+        path: /metadata/annotations
+        value:
+          cert-manager.io/cluster-issuer: letsencrypt-prod
+          traefik.ingress.kubernetes.io/router.entrypoints: websecure
+  # No k3s, o Traefik roda em kube-system.
+  - target:
+      kind: NetworkPolicy
+      name: (api|web)
+    patch: |-
+      - op: replace
+        path: /spec/ingress/0/from/0/namespaceSelector/matchLabels/kubernetes.io~1metadata.name
+        value: kube-system
+  # Sem chave do Grok, a API não precisa da internet. Para ligar a IA, apague este bloco.
+  - target:
+      kind: NetworkPolicy
+      name: api
+    patch: |-
+      - op: remove
+        path: /spec/egress/2

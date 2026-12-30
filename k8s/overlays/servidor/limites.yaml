@@ -1,0 +1,21 @@
+# Se o servidor ficar sem espaço, estes pods saem antes dos outros e nunca expulsam ninguém.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: xadrez-baixa
+value: -100
+preemptionPolicy: Never
+description: Xadrez, cede lugar aos outros sistemas do servidor.
+---
+# Teto do namespace inteiro, com folga para trocar os pods um a um.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: teto
+spec:
+  hard:
+    requests.cpu: 700m
+    requests.memory: 1Gi
+    limits.cpu: 2300m
+    limits.memory: 1800Mi
+    persistentvolumeclaims: '1'

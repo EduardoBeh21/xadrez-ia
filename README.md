@@ -49,7 +49,7 @@ grava, e o Redis avisa a réplica do adversário. Os dois jogadores podem estar 
 | `api/src/store` | armazenamento, em memória ou no Redis |
 | `api/src/routes` | HTTP, WebSocket e probes |
 | `web/src` | tela em React |
-| `k8s` | manifestos: `base` e o ambiente local em `overlays/local` |
+| `k8s` | manifestos: `base`, ambiente local em `overlays/local` e servidor em `overlays/servidor` |
 
 ## Como rodar
 
@@ -88,6 +88,13 @@ kubectl -n xadrez get pods --watch       # quando estiver tudo pronto: http://lo
 
 O kind não traz o metrics-server. Sem ele, o autoscaler mantém o mínimo de duas réplicas, mas não
 aumenta com o uso de CPU. Para apagar tudo: `kind delete cluster --name xadrez`.
+
+### Em um servidor k3s
+
+`k8s/overlays/servidor` é a configuração para um servidor pequeno, dividido com outros sistemas: HTTPS com
+cert-manager, teto de CPU e memória para o namespace e prioridade baixa, para o xadrez nunca tirar recursos
+dos vizinhos. Sem chave do Grok, a API também fica sem acesso à internet. Troque o domínio no
+`kustomization.yaml` antes de usar. O CI testa essa configuração em um cluster ARM64.
 
 ## Como a análise dá as notas
 

@@ -73,7 +73,7 @@ jobs:
           persist-credentials: false
       - name: Valida os manifestos com kubeconform
         run: |
-          for dir in k8s/base k8s/overlays/local; do
+          for dir in k8s/base k8s/overlays/local k8s/overlays/servidor; do
             kubectl kustomize "$dir" > manifests.yaml
             docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 \
               -strict -summary -kubernetes-version 1.36.0 < manifests.yaml
@@ -143,3 +143,60 @@ jobs:
           kubectl get pods,events -A
           kubectl -n xadrez logs -l app=api --tail=100
           kubectl -n traefik logs -l app.kubernetes.io/name=traefik --tail=50
+
+  # Imita o servidor: ARM64, Traefik em kube-system, HTTPS, bloqueio de rede e teto de recursos.
+  servidor:
+    runs-on: ubuntu-24.04-arm
+    needs: [api, web, manifests]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Constrói as imagens
+        run: |
+          docker build -t xadrez-api:servidor api
+          docker build -t xadrez-web:servidor web
+      - uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: xadrez
+      - name: Carrega as imagens no cluster
+        run: kind load docker-image xadrez-api:servidor xadrez-web:servidor --name xadrez
+      - name: Instala o Traefik
+        run: |
+          helm install traefik traefik --repo https://traefik.github.io/charts \
+            --version 43.4.0 --namespace kube-system \
+            --set service.spec.type=ClusterIP --wait --timeout 3m
+      - name: Sobe o projeto
+        run: |
+          kubectl apply -k k8s/overlays/servidor
+          kubectl -n xadrez rollout status statefulset/redis --timeout=3m
+          kubectl -n xadrez rollout status deployment/web --timeout=3m
+          kubectl -n xadrez wait deployment/api --for=jsonpath='{.status.readyReplicas}'=2 --timeout=3m
+      - name: Troca os pods sem passar do teto
+        run: |
+          kubectl -n xadrez rollout restart deployment/api deployment/web
+          kubectl -n xadrez rollout status deployment/api --timeout=3m
+          kubectl -n xadrez rollout status deployment/web --timeout=3m
+          kubectl -n xadrez describe quota teto
+      - name: Joga e analisa por HTTPS
+        env:
+          # O certificado de verdade só existe no servidor.
+          NODE_TLS_REJECT_UNAUTHORIZED: '0'
+        run: |
+          echo '127.0.0.1 xadrez.eduardobenini.com' | sudo tee -a /etc/hosts
+          kubectl -n kube-system port-forward service/traefik 8443:443 &
+          node scripts/smoke.mjs https://xadrez.eduardobenini.com:8443
+      - name: Confere que a API não alcança a internet
+        run: |
+          kubectl -n xadrez exec deployment/api -- node -e "
+            fetch('https://example.com', { signal: AbortSignal.timeout(5000) }).then(
+              () => { console.error('a internet deveria estar bloqueada'); process.exit(1); },
+              () => console.log('bloqueada'))"
+      - if: failure()
+        run: |
+          kubectl get pods,events -A
+          kubectl -n xadrez logs -l app=api --tail=100
