@@ -5,9 +5,7 @@ import { appendFileSync } from 'node:fs';
 
 const [baseUrl = 'http://localhost:8080', existingId] = process.argv.slice(2);
 
-const page = await fetch(baseUrl);
-assert.equal(page.status, 200, 'a tela deveria abrir');
-assert.match(await page.text(), /<div id="root">/);
+assert.match(await openPage(), /<div id="root">/);
 
 const game = existingId
   ? await call(`/api/games/${existingId}`)
@@ -34,6 +32,16 @@ socket.close();
 console.log(`Partida ${game.id}: ${moves.map(({ san }) => san).join(' ')}`);
 // No GitHub Actions, o próximo passo continua esta mesma partida.
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `game=${game.id}\n`);
+
+/** O Ingress pode levar alguns segundos para conhecer as rotas de um cluster novo. */
+async function openPage() {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const page = await fetch(baseUrl).catch(() => null);
+    if (page?.ok) return page.text();
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new Error('a tela não abriu em 30 segundos');
+}
 
 async function call(path, body) {
   const response = await fetch(baseUrl + path, body && {

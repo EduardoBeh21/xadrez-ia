@@ -1,0 +1,145 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# O workflow só precisa ler o código. Nada é publicado.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: api
+    services:
+      redis:
+        image: redis:8.8-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+        env:
+          # Com Redis disponível, rodam também os testes do RedisStore.
+          REDIS_URL: redis://localhost:6379
+      - run: npm audit --audit-level=high
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=high
+
+  manifests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Valida os manifestos com kubeconform
+        run: |
+          for dir in k8s/base k8s/overlays/local; do
+            kubectl kustomize "$dir" > manifests.yaml
+            docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 \
+              -strict -summary -kubernetes-version 1.36.0 < manifests.yaml
+          done
+
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: docker compose up --build --wait --wait-timeout 120
+      - name: Joga um lance
+        run: node scripts/smoke.mjs http://localhost:8080
+      - if: failure()
+        run: docker compose logs
+
+  kind:
+    runs-on: ubuntu-latest
+    needs: [api, web, manifests]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Constrói as imagens
+        run: |
+          docker build -t xadrez-api:local api
+          docker build -t xadrez-web:local web
+      - uses: helm/kind-action@v1.15.2
+        with:
+          cluster_name: xadrez
+          config: k8s/overlays/local/kind-cluster.yaml
+      - name: Carrega as imagens no cluster
+        run: kind load docker-image xadrez-api:local xadrez-web:local --name xadrez
+      - name: Instala o Traefik
+        run: |
+          helm install traefik traefik --repo https://traefik.github.io/charts \
+            --version 43.4.0 --namespace traefik --create-namespace \
+            --values k8s/overlays/local/traefik-values.yaml --wait --timeout 3m
+      - name: Sobe o projeto
+        run: |
+          kubectl apply -k k8s/overlays/local
+          kubectl -n xadrez rollout status statefulset/redis --timeout=3m
+          kubectl -n xadrez rollout status deployment/web --timeout=3m
+          kubectl -n xadrez wait deployment/api --for=jsonpath='{.status.readyReplicas}'=2 --timeout=3m
+      - name: Joga um lance pelo Ingress
+        id: first
+        run: node scripts/smoke.mjs http://localhost:8080
+      - name: Troca todos os pods da API
+        run: |
+          kubectl -n xadrez rollout restart deployment/api
+          kubectl -n xadrez rollout status deployment/api --timeout=3m
+      - name: Continua a mesma partida nos pods novos
+        run: node scripts/smoke.mjs http://localhost:8080 "$GAME"
+        env:
+          GAME: ${{ steps.first.outputs.game }}
+      - if: failure()
+        run: |
+          kubectl get pods,events -A
+          kubectl -n xadrez logs -l app=api --tail=100
+          kubectl -n traefik logs -l app.kubernetes.io/name=traefik --tail=50
