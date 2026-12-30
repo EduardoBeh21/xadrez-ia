@@ -7,7 +7,8 @@ Xadrez no navegador, de três jeitos:
 - **Contra a IA:** quatro níveis. Um motor de xadrez escrito no projeto calcula os lances bons; o
   **Grok, da xAI**, escolhe entre eles e comenta a escolha em uma frase. Sem chave de IA, joga só o motor.
 
-No fim de qualquer partida, a **análise** dá uma nota a cada lance e explica o motivo.
+No fim de qualquer partida, a **análise** dá uma nota a cada lance, explica o motivo e estima o rating de
+cada jogador.
 
 É um projeto de estudo sobre Docker, Kubernetes e o uso de um modelo de linguagem com limites claros.
 
@@ -114,6 +115,16 @@ jogou fora: perder um peão em posição igual pesa, com uma dama a mais quase n
 
 A explicação sai de fatos da posição, não de um modelo de linguagem: qual lance era melhor, o que ele
 tomava, como a avaliação mudou e qual é a resposta do adversário.
+
+### Rating estimado
+
+A estimativa usa a chance de vitória perdida, em média, por lance. A fórmula foi ajustada com 764 atuações
+em partidas públicas do Lichess, de jogadores entre 431 e 2567, avaliadas pelo motor do projeto.
+
+É uma aproximação grosseira, e a tela avisa. Quem tem rating maior erra menos, mas uma partida só diz pouco:
+em validação cruzada, o erro médio foi de 340 pontos, contra 356 de um chute fixo. O motor também não
+entende sacrifícios longos, então quem ataca assim pode receber menos do que merece. Quem fez menos de dez
+lances não recebe estimativa.
 
 ## Como ligar o Grok
 

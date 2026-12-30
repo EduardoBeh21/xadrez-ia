@@ -323,6 +323,36 @@ main {
   color: var(--danger);
 }
 
+.rating {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.rating h2 {
+  font-size: 1rem;
+}
+
+.rating dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 6px 0 0;
+}
+
+.rating dt {
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.rating dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .invite {
   display: grid;
   gap: 10px;

@@ -46,6 +46,9 @@ const review = await call(`/api/games/${white.game.id}/review`);
 assert.deepEqual(review.moves.slice(-2).map(({ grade }) => grade), ['blunder', 'best']);
 console.log(`Partida online analisada: ${review.moves.at(-2).reason}`);
 
+const ratings = await call(`/api/games/${white.game.id}/ratings`);
+assert.deepEqual(ratings, { w: null, b: null }, 'quatro lances são poucos para estimar');
+
 // No GitHub Actions, o próximo passo continua esta mesma partida.
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `game=${game.id}\n`);
 

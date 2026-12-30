@@ -1,38 +1,39 @@
 import { useState } from 'react';
 import type { Color, Game } from '../api';
-import { useReview } from '../useReview';
+import type { useReview } from '../useReview';
 import { Board } from './Board';
 import { ReviewPanel } from './ReviewPanel';
 
 interface ReviewScreenProps {
   game: Game;
   color: Color;
+  review: ReturnType<typeof useReview>;
   onClose(): void;
 }
 
 const NO_MOVES: never[] = [];
 
 /** Percorre a partida terminada, com a nota e a explicação de cada lance. */
-export function ReviewScreen({ game, color, onClose }: ReviewScreenProps) {
-  const { reviews, error, retry } = useReview(game.id, game.moves.length);
+export function ReviewScreen({ game, color, review, onClose }: ReviewScreenProps) {
+  const { reviews, error, retry } = review;
   const [ply, setPly] = useState(0);
   // Enquanto o lance pedido não chega, o tabuleiro fica no último que chegou.
   const [shown, setShown] = useState(0);
   const visible = reviews.has(ply) ? ply : shown;
-  const review = reviews.get(visible);
+  const current = reviews.get(visible);
 
   return (
     <main>
       <div className="board-area">
         <Board
-          fen={review?.fen ?? game.fen}
+          fen={current?.fen ?? game.fen}
           orientation={color}
           turn={visible % 2 === 0 ? 'b' : 'w'}
           inCheck={/[+#]$/.test(game.moves[visible]?.san ?? '')}
           legalMoves={NO_MOVES}
-          lastMove={review && game.moves[visible]}
-          grade={review?.grade}
-          better={review?.better}
+          lastMove={current && game.moves[visible]}
+          grade={current?.grade}
+          better={current?.better}
           onMove={() => undefined}
         />
       </div>

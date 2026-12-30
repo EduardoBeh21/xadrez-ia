@@ -13,4 +13,10 @@ export async function reviewRoutes(app: FastifyInstance, { reviews }: { reviews:
     { schema: { params: gameParams, querystring: query } },
     async ({ params, query }) => reviews.review(params.id, query.from),
   );
+
+  app.get<{ Params: { id: string } }>(
+    '/api/games/:id/ratings',
+    { schema: { params: gameParams } },
+    async ({ params }) => reviews.ratings(params.id),
+  );
 }

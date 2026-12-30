@@ -8,10 +8,12 @@ import { InviteScreen } from './components/InviteScreen';
 import { MoveList } from './components/MoveList';
 import { NewGameForm } from './components/NewGameForm';
 import { Opponent } from './components/Opponent';
+import { RatingResult } from './components/RatingResult';
 import { ReviewScreen } from './components/ReviewScreen';
 import { Waiting } from './components/Waiting';
 import { clearInvite, loadSession, readInvite } from './session';
 import { useGame } from './useGame';
+import { useReview } from './useReview';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const TITLE = 'Xadrez online';
@@ -19,6 +21,7 @@ const TITLE = 'Xadrez online';
 export function App() {
   const current = useGame();
   const { game, color, loading } = current;
+  const review = useReview(game);
   const { config, failed } = useConfig();
   const [invite, setInvite] = useState(readPendingInvite);
   const [choosing, setChoosing] = useState(false);
@@ -45,7 +48,12 @@ export function App() {
       </header>
 
       {showGame && reviewing ? (
-        <ReviewScreen game={game} color={color} onClose={() => setReviewing(false)} />
+        <ReviewScreen
+          game={game}
+          color={color}
+          review={review}
+          onClose={() => setReviewing(false)}
+        />
       ) : (
         <main>
           <div className="board-area">
@@ -118,6 +126,16 @@ export function App() {
                 <p className="status" role="status">
                   {describeStatus(game, color)}
                 </p>
+                {!['waiting', 'playing', 'cancelled'].includes(game.status) &&
+                  game.moves.length > 0 && (
+                    <RatingResult
+                      color={color}
+                      ratings={review.ratings}
+                      progress={{ done: review.reviews.size, total: game.moves.length }}
+                      error={review.error}
+                      onRetry={review.retry}
+                    />
+                  )}
                 {game.mode === 'online' && game.status === 'waiting' && <Waiting game={game} />}
                 {game.status !== 'waiting' && game.status !== 'cancelled' && (
                   <MoveList moves={game.moves} />

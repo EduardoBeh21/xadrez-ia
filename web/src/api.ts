@@ -69,6 +69,9 @@ export interface Seat {
   token: string;
 }
 
+/** Rating estimado de cada lado. Nulo quando a pessoa fez poucos lances. */
+export type Ratings = Record<Color, number | null>;
+
 export type MoveGrade = 'brilliant' | 'best' | 'good' | 'bad' | 'mistake' | 'blunder' | 'missed';
 
 export interface MoveReview {
@@ -102,6 +105,8 @@ export const findOpponent = (minutes: number) => request<Seat>('/api/online/matc
 export const joinGame = (id: string) => request<Seat>(`/api/games/${id}/join`, {});
 
 export const claimTimeout = (id: string) => request<Game>(`/api/games/${id}/timeout`, {});
+
+export const getRatings = (id: string) => request<Ratings>(`/api/games/${id}/ratings`);
 
 export const getReview = (id: string, from: number) =>
   request<{ total: number; moves: MoveReview[] }>(`/api/games/${id}/review?from=${from}`);

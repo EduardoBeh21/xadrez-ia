@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { WorkerEngine } from '../src/engine/engine.ts';
 import { analyse } from '../src/engine/search.ts';
 import { applyMove, createGame, resign, type Game, type PlayedMove } from '../src/game/game.ts';
+import { estimateRatings } from '../src/game/rating.ts';
 import { reviewMove, summarise, type MoveReview } from '../src/game/review.ts';
 import { MemoryStore } from '../src/store/memory-store.ts';
 import { buildTestApp, newGame } from './helpers.ts';
@@ -67,6 +68,28 @@ describe('nota de cada lance', () => {
   });
 });
 
+describe('rating estimado', () => {
+  /** Partida em que as brancas sempre perdem `white` centésimos de peão e as pretas, `black`. */
+  function scores(plies: number, white: number, black: number) {
+    return new Map(
+      Array.from({ length: plies }, (_, ply) => {
+        const best = { from: 'a2', to: 'a3', score: 0 };
+        return [ply, { best, second: 0, played: ply % 2 === 0 ? -white : -black }] as const;
+      }),
+    );
+  }
+
+  it('quem erra mais recebe um número menor, dentro dos limites', () => {
+    const { w, b } = estimateRatings(scores(40, 20, 150));
+    expect(w).toBeGreaterThan(b!);
+    expect(estimateRatings(scores(40, 0, 5000))).toEqual({ w: 2200, b: 400 });
+  });
+
+  it('não estima com poucos lances', () => {
+    expect(estimateRatings(scores(19, 0, 0))).toEqual({ w: 2200, b: null });
+  });
+});
+
 describe('análise pela API', () => {
   const url = (id: string, from = 0) => `/api/games/${id}/review?from=${from}`;
 
@@ -84,6 +107,7 @@ describe('análise pela API', () => {
     const app = await buildTestApp();
     const { id } = await newGame(app);
     expect((await app.inject(url(id))).statusCode).toBe(409);
+    expect((await app.inject(`/api/games/${id}/ratings`)).statusCode).toBe(409);
     expect((await app.inject(url(crypto.randomUUID()))).statusCode).toBe(404);
     await app.close();
   });
@@ -114,6 +138,9 @@ describe('análise pela API', () => {
     // Dez lances e a posição final.
     expect(calls).toBe(11);
     expect((await app.inject(url(game.id))).json()).toEqual(first);
+    // O rating aproveita as mesmas posições. Com cinco lances de cada lado, não há estimativa.
+    const ratings = await app.inject(`/api/games/${game.id}/ratings`);
+    expect(ratings.json()).toEqual({ w: null, b: null });
     expect(calls).toBe(11);
     await app.close();
   });
