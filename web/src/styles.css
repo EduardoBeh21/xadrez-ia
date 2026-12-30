@@ -62,7 +62,7 @@ main {
 
 /* Tabuleiro: quadrado, sem passar da altura da janela. */
 .board-area {
-  width: min(100%, calc(100dvh - 130px));
+  width: min(100%, calc(100dvh - 170px));
   min-width: 288px;
   justify-self: center;
 }
@@ -406,5 +406,20 @@ legend {
 
   .moves {
     max-height: 200px;
+  }
+
+  .rank,
+  .file {
+    font-size: 0.5625rem;
+  }
+
+  .rank {
+    top: 2px;
+    left: 2px;
+  }
+
+  .file {
+    right: 2px;
+    bottom: 1px;
   }
 }

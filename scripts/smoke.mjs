@@ -1,0 +1,47 @@
+// Joga pela API de um ambiente que já está no ar e falha se algo não responder.
+// Uso: node scripts/smoke.mjs http://localhost:8080 [id de uma partida existente]
+import assert from 'node:assert/strict';
+import { appendFileSync } from 'node:fs';
+
+const [baseUrl = 'http://localhost:8080', existingId] = process.argv.slice(2);
+
+const page = await fetch(baseUrl);
+assert.equal(page.status, 200, 'a tela deveria abrir');
+assert.match(await page.text(), /<div id="root">/);
+
+const game = existingId
+  ? await call(`/api/games/${existingId}`)
+  : await call('/api/games', { color: 'w', level: 'iniciante' });
+assert.equal(game.turn, 'w', 'deveria ser a vez das brancas');
+if (existingId) assert.ok(game.moves.length > 0, 'os lances anteriores deveriam estar guardados');
+
+const socket = new WebSocket(`${baseUrl.replace('http', 'ws')}/ws/games/${game.id}`);
+const movesAfterReply = game.moves.length + 2;
+const reply = new Promise((resolve, reject) => {
+  socket.onmessage = ({ data }) => {
+    const update = JSON.parse(data);
+    if (update.moves.length === movesAfterReply) resolve(update);
+  };
+  socket.onerror = () => reject(new Error('falha no WebSocket'));
+  setTimeout(() => reject(new Error('a IA não respondeu em 30 segundos')), 30_000).unref();
+});
+
+const { from, to, promotion } = game.legalMoves[0];
+await call(`/api/games/${game.id}/moves`, { from, to, promotion });
+const { moves } = await reply;
+socket.close();
+
+console.log(`Partida ${game.id}: ${moves.map(({ san }) => san).join(' ')}`);
+// No GitHub Actions, o próximo passo continua esta mesma partida.
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `game=${game.id}\n`);
+
+async function call(path, body) {
+  const response = await fetch(baseUrl + path, body && {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  assert.ok(response.ok, `${path} respondeu ${response.status}: ${data.message}`);
+  return data;
+}
