@@ -22,6 +22,7 @@ export class RedisStore implements GameStore {
   readonly client: Redis;
   /** Uma conexão que assina canais não aceita outros comandos, por isso são duas. */
   private readonly subscriber: Redis;
+  private readonly subscribed: Promise<unknown>;
   private readonly updates = new EventEmitter().setMaxListeners(0);
 
   constructor(url: string, onError: (error: Error) => void) {
@@ -36,7 +37,8 @@ export class RedisStore implements GameStore {
       this.updates.emit(game.id, game);
     });
     // Sem await: se o Redis ainda não subiu, a assinatura é feita quando ele conectar.
-    this.subscriber.subscribe(UPDATES_CHANNEL).catch(onError);
+    this.subscribed = this.subscriber.subscribe(UPDATES_CHANNEL);
+    this.subscribed.catch(onError);
   }
 
   async create(game: Game): Promise<void> {
@@ -76,8 +78,10 @@ export class RedisStore implements GameStore {
     return () => this.updates.off(id, listener);
   }
 
+  /** Antes da assinatura, um aviso de outra réplica se perderia: ainda não está pronto. */
   async ping(): Promise<void> {
     await this.client.ping();
+    await this.subscribed;
   }
 
   async close(): Promise<void> {
